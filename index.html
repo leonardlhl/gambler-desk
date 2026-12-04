@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex,nofollow,noarchive" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="theme-color" content="#0a0c10" />
+  <title>Gambler Desk · 賭徒實戰與模擬室</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="desk.css?v=1" />
+  <script type="module" src="desk.js?v=1"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span>Gambler Desk <small>v1.2</small></span>
+    </div>
+    <div class="top-actions">
+      <span id="revision-status" class="rev-hint"></span>
+      <button id="lock-btn" class="btn btn-ghost btn-sm" type="button" hidden>鎖定</button>
+    </div>
+  </header>
+
+  <main id="gate" class="gate-wrap">
+    <section class="gate-card">
+      <div class="gate-badge">AES-256-GCM · 600K PBKDF2 端對端加密</div>
+      <h1>賭徒每日實戰室</h1>
+      <p id="gate-intro" class="muted">揀選房間並輸入報告密碼（與 Folio Room 相同密碼）解鎖。</p>
+
+      <div class="room-pills" id="room-selector" role="group" aria-label="選擇房間">
+        <button type="button" class="room-pill active" data-room="a">Room A · Leonard</button>
+        <button type="button" class="room-pill" data-room="b">Room B · Constance</button>
+      </div>
+
+      <form id="unlock-form" class="gate-form">
+        <label for="pass-input">報告密碼</label>
+        <div class="pass-row">
+          <input type="password" id="pass-input" autocomplete="current-password" required spellcheck="false" autocapitalize="none" />
+          <button type="button" id="reveal-btn" class="btn btn-ghost" aria-pressed="false">顯示</button>
+        </div>
+        <button type="submit" id="unlock-submit" class="btn btn-primary btn-block">解鎖實戰室</button>
+      </form>
+      <p id="gate-feedback" class="gate-feedback" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <main id="desk" class="shell" hidden>
+    <div id="desk-root"></div>
+  </main>
+
+  <noscript>請開啟 JavaScript 以瀏覽器端解密私人實戰報告。</noscript>
+</body>
+</html>
