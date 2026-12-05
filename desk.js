@@ -449,8 +449,22 @@ function renderPaperView(p) {
               </tr>`
               )
               .join("")}
+            ${(pt.cancelled_orders || [])
+              .map(
+                (x) => `
+              <tr>
+                <td><span class="badge badge-amber">紀律取消 (${esc(x.session)})</span></td>
+                <td><strong>${esc(x.ticker)}</strong></td>
+                <td class="num">${x.qty}</td>
+                <td class="num">$${x.trigger_usd.toFixed(2)}–$${x.cap_usd.toFixed(2)}</td>
+                <td class="num">${x.observed_price_usd ? `$${x.observed_price_usd}` : "—"}</td>
+                <td class="num">$${x.initial_stop_usd.toFixed(2)}</td>
+                <td style="font-size:11px;color:var(--muted)">${esc(x.reason || "條件未達")}</td>
+              </tr>`
+              )
+              .join("")}
             ${
-              !pt.open_positions.length && !pt.closed_trades.length
+              !pt.open_positions.length && !pt.closed_trades.length && !(pt.cancelled_orders || []).length
                 ? `<tr><td colspan="7" style="color:var(--muted)">首日（2026-12-04）掛單已於美股開市前事前凍結，將於正式盤 5m K 線完成後自動按規則結算。</td></tr>`
                 : ""
             }
