@@ -1,7 +1,8 @@
 const $ = (id) => document.getElementById(id);
 
 let activeRoom = new URL(location.href).searchParams.get("room") || "a";
-if (!["a", "b"].includes(activeRoom)) activeRoom = "a";
+if (!["a", "b", "c"].includes(activeRoom)) activeRoom = "a";
+const isGrandmaLinkRoom = activeRoom === "c";
 
 let unlockedKeyMaterial = null;
 let lastIv = "";
@@ -81,6 +82,51 @@ async function decryptBlob(encJson, keyMaterial) {
   return JSON.parse(new TextDecoder().decode(plainBuf));
 }
 
+async function decryptLinkBlob(encJson, base64UrlToken) {
+  if (encJson.v !== 2 || encJson.mode !== "link" || !/^[A-Za-z0-9_-]{43}$/.test(base64UrlToken)) {
+    throw new Error("Invalid link cipher spec");
+  }
+  const stdB64 = base64UrlToken.replace(/-/g, "+").replace(/_/g, "/");
+  const key = await crypto.subtle.importKey("raw", b64ToBytes(stdB64), "AES-GCM", false, ["decrypt"]);
+  const plainBuf = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: b64ToBytes(encJson.iv) },
+    key,
+    b64ToBytes(encJson.data)
+  );
+  return { payload: JSON.parse(new TextDecoder().decode(plainBuf)), key };
+}
+
+async function unlockGrandmaByLink() {
+  const gen = ++runCounter;
+  $("room-selector").hidden = true;
+  $("unlock-form").hidden = true;
+  $("gate-intro").textContent = "正在開啟嬤嬤專屬港股＋美股報告…";
+  $("gate-feedback").textContent = "";
+
+  try {
+    const token = new URLSearchParams(location.hash.slice(1)).get("k") || "";
+    const resp = await fetch(`./c.enc.json`, { cache: "no-store", credentials: "omit" });
+    if (!resp.ok) throw new Error("fetch");
+    const enc = await resp.json();
+    const { payload, key } = await decryptLinkBlob(enc, token);
+    if (gen !== runCounter || payload.room !== "c") return;
+
+    unlockedKeyMaterial = key;
+    lastIv = enc.iv;
+    currentPayload = payload;
+    $("gate").hidden = true;
+    $("desk").hidden = false;
+    $("lock-btn").hidden = true;
+    $("revision-status").textContent = `已更新 · ${payload.built_at_hkt.slice(5, 16).replace("T", " ")} HKT`;
+    renderDesk();
+  } catch {
+    if (gen === runCounter) {
+      $("gate-intro").textContent = "嬤嬤專屬報告";
+      $("gate-feedback").textContent = "專屬連結不完整（缺少 #k=... 金鑰），請重新點擊完整連結開啟。";
+    }
+  }
+}
+
 async function unlock() {
   const gen = ++runCounter;
   const submitBtn = $("unlock-submit");
@@ -132,7 +178,17 @@ async function pollRevision() {
     if (!resp.ok) return;
     const enc = await resp.json();
     if (gen !== runCounter || enc.iv === lastIv) return;
-    const payload = await decryptBlob(enc, unlockedKeyMaterial);
+    let payload;
+    if (activeRoom === "c") {
+      const plainBuf = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: b64ToBytes(enc.iv) },
+        unlockedKeyMaterial,
+        b64ToBytes(enc.data)
+      );
+      payload = JSON.parse(new TextDecoder().decode(plainBuf));
+    } else {
+      payload = await decryptBlob(enc, unlockedKeyMaterial);
+    }
     if (gen !== runCounter || payload.room !== activeRoom) return;
     lastIv = enc.iv;
     currentPayload = payload;
@@ -606,8 +662,151 @@ function wireInteractiveCalculators(p, plan) {
   );
 }
 
+function renderGrandmotherDesk(p) {
+  const acc = p.account;
+  const hkm = acc.hk_market || {};
+  const fmtMoney = (val, ccy, signed = false) => {
+    const abs = Math.abs(Number(val || 0)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const pre = ccy === "HKD" ? "HK$" : "US$";
+    if (signed) return `${val >= 0 ? "+" : "-"}${pre}${abs}`;
+    return `${val < 0 ? "-" : ""}${pre}${abs}`;
+  };
+
+  return `
+    <div class="gm-shell">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>${esc(acc.owner_label)}</h2>
+          <span class="badge badge-green" style="font-size:15px;padding:5px 12px">特大字清晰版</span>
+        </div>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:18px">
+          基準：${esc(acc.as_of)}<br>
+          總資產參考：<strong>HK$${Number(acc.nav_hkd).toLocaleString("en-US")}</strong> ｜ 港元現金：<strong>HK$${Number(acc.cash_hkd).toLocaleString("en-US")}</strong>（總現金折合 HK$${Number(acc.total_cash_hkd_equiv).toLocaleString("en-US")}）
+        </p>
+        <div class="gm-alert">${esc(acc.open_orders_warning)}</div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3>一、港股大市 & 現有 4 隻港股行動表</h3>
+          <span class="badge badge-cyan" style="font-size:15px;padding:4px 10px">港股時間 09:30–12:00 / 13:00–16:00</span>
+        </div>
+        <div class="gm-hk-banner" style="margin-bottom:14px">
+          <strong>恒生指數：</strong><span class="num">${Number(hkm.hsi?.price || 0).toLocaleString("en-US")} (${fmtPct(hkm.hsi?.change_pct)})</span> ｜
+          <strong>國企指數：</strong><span class="num">${Number(hkm.hsce?.price || 0).toLocaleString("en-US")} (${fmtPct(hkm.hsce?.change_pct)})</span>
+          <div style="margin-top:6px">${esc(hkm.summary || "")}</div>
+        </div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th>港股名稱 / 代碼</th>
+                <th>手數（股數）</th>
+                <th class="num">最新收市價</th>
+                <th class="num">帳面賺蝕</th>
+                <th>明確建議動作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(acc.hk_positions || [])
+                .map(
+                  (r) => `
+                <tr>
+                  <td><strong>${esc(r.name)}</strong><br><span class="num" style="color:var(--muted);font-size:17px">${esc(r.ticker)}.HK</span></td>
+                  <td><strong>${esc(r.lot_display)}</strong></td>
+                  <td class="num">HK$${Number(r.price).toFixed(2)}<br><small style="color:var(--muted)">成本 HK$${Number(r.cost).toFixed(2)}</small></td>
+                  <td class="num ${r.upnl >= 0 ? "pos" : "neg"}"><strong>${fmtMoney(r.upnl, "HKD", true)}</strong><br><small>(${fmtPct(r.upct)})</small></td>
+                  <td>
+                    <span class="gm-pill ${r.tone === "warn" ? "gm-pill-warn" : "gm-pill-hold"}">${esc(r.action)}</span>
+                    <div style="margin-top:6px;font-size:18px">${esc(r.note)}</div>
+                  </td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3>二、港股新機會觀察表（按現有 HK$${Number(acc.cash_hkd).toLocaleString("en-US")} 港元現金度身篩選）</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th>港股候選</th>
+                <th class="num">最新價</th>
+                <th class="num">入場 1 手金額</th>
+                <th>買唔買得起 & 操作建議</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(acc.hk_watch_ideas || [])
+                .map(
+                  (w) => `
+                <tr>
+                  <td><strong>${esc(w.name)}</strong><br><span class="num" style="color:var(--muted);font-size:17px">${esc(w.ticker)}.HK</span></td>
+                  <td class="num">HK$${Number(w.price_hkd).toFixed(2)}</td>
+                  <td class="num"><strong>HK$${Number(w.one_lot_cost_hkd).toLocaleString("en-US")}</strong><br><small style="color:var(--muted)">每手 ${w.lot_shares} 股</small></td>
+                  <td>
+                    <span class="gm-pill ${w.affordable ? "gm-pill-hold" : "gm-pill-skip"}">${esc(w.verdict)}</span>
+                    <div style="margin-top:6px;font-size:18px">${esc(w.plan)}</div>
+                  </td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3>三、現有 8 隻美股行動表（按股數買賣）</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th>美股代碼</th>
+                <th>現有股數</th>
+                <th class="num">最新參考價</th>
+                <th class="num">帳面賺蝕</th>
+                <th>明確建議動作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(acc.us_positions || [])
+                .map(
+                  (r) => `
+                <tr>
+                  <td><strong>${esc(r.ticker)}</strong></td>
+                  <td><strong>${esc(r.lot_display)}</strong></td>
+                  <td class="num">US$${Number(r.price).toFixed(2)}<br><small style="color:var(--muted)">成本 US$${Number(r.cost).toFixed(2)}</small></td>
+                  <td class="num ${r.upnl >= 0 ? "pos" : "neg"}"><strong>${fmtMoney(r.upnl, "USD", true)}</strong><br><small>(${fmtPct(r.upct)})</small></td>
+                  <td>
+                    <span class="gm-pill ${r.tone === "warn" ? "gm-pill-warn" : "gm-pill-hold"}">${esc(r.action)}</span>
+                    <div style="margin-top:6px;font-size:18px">${esc(r.note)}</div>
+                  </td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
 function renderDesk() {
   if (!currentPayload) return;
+  if (currentPayload.room === "c") {
+    $("desk-root").innerHTML = renderGrandmotherDesk(currentPayload);
+    return;
+  }
   const p = currentPayload;
   const plans = p.plans || [];
   const plan = plans[selectedPlanIdx] || plans[0] || {};
@@ -693,9 +892,15 @@ $("lock-btn").addEventListener("click", () => {
 });
 
 window.addEventListener("pagehide", lockDesk);
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted && isGrandmaLinkRoom) unlockGrandmaByLink();
+});
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) pollRevision();
 });
 setInterval(pollRevision, 60000);
 
 syncRoomPills();
+if (isGrandmaLinkRoom) {
+  unlockGrandmaByLink();
+}
