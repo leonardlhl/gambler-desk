@@ -246,10 +246,18 @@ function computeSizing(card, entryPrice, maxRiskUsd, minFeeSideUsd, cashAvailabl
   };
 }
 
+function fmtHktStamp(iso) {
+  if (!iso || typeof iso !== "string") return "—";
+  return iso.slice(0, 16).replace("T", " ") + " HKT";
+}
+
 function renderActionView(p, plan) {
   const acc = p.account;
   const m = plan.market_regime || {};
   const qMap = p.quotes || {};
+  const builtStamp = fmtHktStamp(p.built_at_hkt);
+  const planStamp = fmtHktStamp(plan.published_at_hkt || p.built_at_hkt);
+  const quoteStamp = fmtHktStamp(p.quotes_updated_at_hkt || p.built_at_hkt);
 
   const panels = [
     ["SPY 標普", qMap.SPY?.price ?? m.spy?.close, qMap.SPY?.change_pct ?? m.spy?.return_pct, m.spy?.note],
@@ -300,6 +308,7 @@ function renderActionView(p, plan) {
         <h3>2. 大市 6 面板水溫 & 今晚大事</h3>
         <span class="badge badge-amber">${esc(m.regime_tag || "")}</span>
       </div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 8px">報價更新：${esc(quoteStamp)}</div>
       <div class="regime-grid">
         ${panels
           .map(
@@ -325,6 +334,7 @@ function renderActionView(p, plan) {
         <h3>3. 今日 Top 賭局卡（即時 Real Net R + 保本位試算）</h3>
         <span class="badge badge-green">扣足最低佣金 + 止蝕 5bp 滑價</span>
       </div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 10px">策略更新：${esc(planStamp)} ｜ 報價更新：${esc(quoteStamp)}</div>
       <div class="cards-grid" id="cards-host">
         ${cards
           .map((c, idx) => {
@@ -342,6 +352,7 @@ function renderActionView(p, plan) {
                   <span class="badge badge-amber">Time Stop: ${esc(c.time_stop_sessions)} 日</span>
                   ${lqBadge}
                 </div>
+                <div style="font-size:11px;color:var(--muted);margin:-4px 0 8px">入場參數更新：${esc(planStamp)} ｜ 報價：${esc(quoteStamp)}</div>
                 <div class="levels-grid">
                   <div class="lvl-box lvl-stop"><div class="lbl">Hard Stop</div><div class="val num">${Number(c.hard_stop_price).toFixed(2)}</div></div>
                   <div class="lvl-box lvl-trigger"><div class="lbl">Trigger</div><div class="val num">${Number(c.trigger_price).toFixed(2)}</div></div>
@@ -562,6 +573,7 @@ function renderHoldingsView(p, plan) {
           <button type="button" class="btn btn-sm ${holdingFilter === "core_hold" ? "btn-primary" : ""}" data-hf="core_hold">核心坐貨</button>
         </div>
       </div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 10px">持倉快照：${esc(p.account.as_of || "—")} ｜ 報價更新：${esc(fmtHktStamp(p.quotes_updated_at_hkt || p.built_at_hkt))} ｜ 頁面發布：${esc(fmtHktStamp(p.built_at_hkt))}</div>
       <div class="table-wrap">
         <table class="data-table">
           <thead>
@@ -688,9 +700,10 @@ function renderGrandmotherDesk(p) {
 
       <section class="panel">
         <div class="panel-head">
-          <h3>一、港股大市 & 現有 4 隻港股行動表</h3>
+          <h3>一、港股大市 & 現有 ${(acc.hk_positions || []).length} 隻港股行動表</h3>
           <span class="badge badge-cyan" style="font-size:15px;padding:4px 10px">港股時間 09:30–12:00 / 13:00–16:00</span>
         </div>
+        <div style="font-size:13px;color:var(--muted);margin:-4px 0 10px">更新時間：${esc(fmtHktStamp(p.built_at_hkt))}</div>
         <div class="gm-hk-banner" style="margin-bottom:14px">
           <strong>恒生指數：</strong><span class="num">${Number(hkm.hsi?.price || 0).toLocaleString("en-US")} (${fmtPct(hkm.hsi?.change_pct)})</span> ｜
           <strong>國企指數：</strong><span class="num">${Number(hkm.hsce?.price || 0).toLocaleString("en-US")} (${fmtPct(hkm.hsce?.change_pct)})</span>
@@ -732,6 +745,7 @@ function renderGrandmotherDesk(p) {
         <div class="panel-head">
           <h3>二、港股新機會觀察表（按現有 HK$${Number(acc.cash_hkd).toLocaleString("en-US")} 港元現金度身篩選）</h3>
         </div>
+        <div style="font-size:13px;color:var(--muted);margin:-4px 0 10px">更新時間：${esc(fmtHktStamp(p.built_at_hkt))}</div>
         <div class="table-wrap">
           <table class="gm-table">
             <thead>
@@ -764,8 +778,9 @@ function renderGrandmotherDesk(p) {
 
       <section class="panel">
         <div class="panel-head">
-          <h3>三、現有 8 隻美股行動表（按股數買賣）</h3>
+          <h3>三、現有 ${(acc.us_positions || []).length} 隻美股行動表（按股數買賣）</h3>
         </div>
+        <div style="font-size:13px;color:var(--muted);margin:-4px 0 10px">更新時間：${esc(fmtHktStamp(p.built_at_hkt))}</div>
         <div class="table-wrap">
           <table class="gm-table">
             <thead>
